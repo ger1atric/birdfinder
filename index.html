@@ -159,6 +159,21 @@ svg{flex:none;display:block}
 .card .spp{font-size:13px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis}
 
+/* regulars: birds that keep turning up at one place */
+.rg:empty{display:none}
+.rg{font-size:13px;color:var(--ink2);margin-top:4px}
+.regtag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;
+  margin-right:6px;color:var(--fresh);border:1px solid currentColor;vertical-align:1px}
+.days{display:flex;gap:2px;margin-top:6px;max-width:260px}
+.days i{flex:1;height:12px;border-radius:2px;background:var(--line);transform:scaleY(.25)}
+.days i.v{transform:none;background:none;box-shadow:inset 0 0 0 1px var(--dim)}
+.days i.s{transform:none;background:var(--fresh)}
+.key{display:flex;gap:12px;flex-wrap:wrap;padding:0 14px 10px;font-size:12.5px;color:var(--dim)}
+.key span{display:inline-flex;align-items:center;gap:5px}
+.key .days{margin:0;width:8px}
+.steady{display:flex;align-items:center;gap:10px;padding:0 14px 10px;font-size:13px;color:var(--dim)}
+.steady button{color:var(--accent);font-weight:500}
+
 /* grouped by bird */
 .gh{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 14px;
   background:var(--solid);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -222,6 +237,10 @@ svg{flex:none;display:block}
 .mk .plus{position:absolute;right:-6px;bottom:-4px;min-width:18px;height:18px;padding:0 4px;
   border-radius:999px;background:#15171c;color:#fff;font:700 10.5px/18px var(--font);
   text-align:center;box-shadow:0 0 0 2px #fff}
+.mk .regdot{position:absolute;left:-4px;top:-4px;width:14px;height:14px;border-radius:50%;
+  background:#15803d;color:#fff;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+.mk .d + .regdot{left:-7px;top:-7px;width:10px;height:10px}
+.mk .d + .regdot svg{display:none}
 .pin:hover .mk,.pin.hl .mk{transform:translate(-50%,-50%) scale(1.18)}
 .pin.sel .mk{transform:translate(-50%,-50%) scale(1.28)}
 .pin.sel img.mi{box-shadow:0 0 0 2px #fff,0 0 0 5px #15171c,0 4px 12px rgba(0,0,0,.35)}
@@ -304,7 +323,7 @@ const DEFAULT_TOKEN = "";   // public copy: key is entered in options
 
 const LS = {token:"bf.token", home:"bf.home", units:"bf.units", taxo:"bf.taxo", taxoAt:"bf.taxoAt",
             targets:"bf.targets", img:"bf.img2", dist:"bf.dist", back:"bf.back", opts:"bf.opts",
-            mode:"bf.mode"};
+            mode:"bf.mode", hist:"bf.hist", calls:"bf.calls"};
 const TAXO_MAX_AGE = 30*864e5;
 
 /* Pin ring colours: dataviz reference hues, the largest set that validates
@@ -320,6 +339,16 @@ const PHOTO_SPACING = 46;
 
 const DIST = {mi:[5,10,20,30], km:[5,15,30,50]};      // eBird caps the radius at 50 km
 const DAYS = [3,7,14,30];                              // ...and history at 30 days
+
+/* Regulars. A bird is one if it was seen on enough separate days, spread over a week or
+   more, on a fair share of the days anyone birded there. */
+const HIST_DAYS = 30, HIST_BATCH = 10, HIST_KEEP = 40;
+const HIST_FRESH = 6*36e5;                             // recheck a place after 6 hours
+const HIST_SETTLED = 4;                                // older days rarely gain checklists
+// eBird allows 500 requests an hour (and 25 per 5 s) per key. Background checks stop at
+// this many, which leaves the rest for searches and for places the reader opens.
+const HIST_BUDGET = 300;
+const REG = {seen:3, span:7, share:1/3, visits:4};
 
 const ALIASES = {
   "raptor":{orders:["Accipitriformes","Falconiformes","Strigiformes","Cathartiformes"]},
@@ -354,6 +383,7 @@ const P = {
   pin:'<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
   sliders:'<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
   back:'<path d="m15 18-6-6 6-6"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
   car:'<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
   ext:'<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
   star:'<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
@@ -372,6 +402,8 @@ let targets = [], notable = false, sites = [], lastObs = [], lastLabel = "";
 let colorOf = new Map(), focus = null, sort = "score", view = "list", group = "place";
 let current = null, routeState = null, searched = false;
 let map, layer, routeLayer = null, homeMarker = null, markers = {};
+let HIST = new Map(), histBusy = new Map(), histFailed = new Set();
+let histSeq = 0, histMax = HIST_BATCH, histRunning = false;
 let picking = false, pendingFit = false, seq = 0, schedT = null;
 
 const $ = s => document.querySelector(s);
@@ -486,8 +518,14 @@ const hasAllWords = (name,words) => { const nt=tokens(name);
   return words.every(w=>nt.has(w)||nt.has(singular(w))); };
 
 /* ---------- eBird API ------------------------------------------------------- */
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+// requests sent in the last hour; eBird's own counter isn't readable from a web page
+const callsLastHour = () => jget(LS.calls, []).filter(t=>Date.now()-t < 36e5);
+const countCall = () => jset(LS.calls, [...callsLastHour(), Date.now()]);
+let histGap = 350;                          // ms between history requests
+let coolUntil = 0;                          // eBird said "too many requests": hold off until then
 const memo = new Map();                     // re-toggling a filter shouldn't refetch
-async function api(path, params, needKey=true){
+async function api(path, params, needKey=true, keep=true){
   const url = new URL(API+path);
   for(const [k,v] of Object.entries(params||{})) if(v!=null) url.searchParams.set(k,v);
   const key = url.toString(), hit = memo.get(key);
@@ -497,12 +535,21 @@ async function api(path, params, needKey=true){
     if(!store.token) throw new Error("Add your eBird key in options.");
     headers["X-eBirdApiToken"] = store.token;
   }
-  const r = await fetch(url, {headers});
+  let r;
+  for(let t=0;;t++){
+    if(needKey) countCall();
+    r = await fetch(url, {headers});
+    if(r.status!==429 || t>=(keep ? 3 : 1)) break;
+    const wait = [3,6,12][t]*1000 + Math.random()*500;
+    coolUntil = Math.max(coolUntil, Date.now()+wait);
+    histGap = Math.min(histGap*1.5, 1500);             // and go slower from here on
+    await sleep(wait);
+  }
   if(r.status===403) throw new Error("eBird didn't accept your API key. Check it in options.");
   if(r.status===404) return [];
   if(!r.ok) throw new Error("eBird isn't responding right now ("+r.status+"). Try again shortly.");
   const d = await r.json();
-  if(needKey) memo.set(key, {t:Date.now(), d});
+  if(needKey && keep) memo.set(key, {t:Date.now(), d});
   return d;
 }
 
@@ -688,6 +735,7 @@ function scheduleSearch(delay=250){ clearTimeout(schedT); schedT = setTimeout(se
 
 async function search(){
   const my = ++seq, home = store.home;
+  histSeq++; histRunning = false; histMax = HIST_BATCH;   // stop checking the old results
   goList(false);
   banner("");
   if(!store.token || !home || !TAXO.length){ renderPanel(); return; }
@@ -714,6 +762,8 @@ async function search(){
       const parts = await pooled(present, c=>api("/data/obs/geo/recent/"+c, common), 6,
         (d,t)=>{ if(my===seq) setProg(35+45*d/t); });
       obs = parts.flat();
+      if(parts.length<present.length && my===seq)
+        banner("Some birds couldn't be loaded. Try again in a few minutes.");
     }
     if(my!==seq) return;
     lastObs = obs; focus = null; searched = true;
@@ -724,8 +774,9 @@ async function search(){
     for(const s of sites) for(const r of s.list) names.set(r.code, r.name);
     setProg(85);
     await Promise.all([
-      opts.drive && sites.length
-        ? addDriveTimes(sites, home).then(ok=>{ if(my===seq && ok) renderPanel(); }) : null,
+      Promise.resolve(opts.drive && sites.length
+        ? addDriveTimes(sites, home).then(ok=>{ if(my===seq && ok) renderPanel(); }) : null)
+        .then(()=>{ if(my===seq) checkRegulars(); }),    // carries on in the background
       loadPhotos([...names.keys()], names).then(ch=>{ if(my===seq && ch){ renderPanel(); refreshIcons(true); } })
     ]);
   }catch(e){
@@ -791,10 +842,199 @@ function shownSites(){
   const est = s => s.driveMin ?? s.distKm*1.5;
   const cmp = {score:(a,b)=>scoreOf(b)-scoreOf(a), drive:(a,b)=>est(a)-est(b),
     spp:(a,b)=>visible(b).length-visible(a).length||scoreOf(b)-scoreOf(a),
-    recent:(a,b)=>(b.last?.getTime()||0)-(a.last?.getTime()||0)}[sort];
+    recent:(a,b)=>(b.last?.getTime()||0)-(a.last?.getTime()||0),
+    steady:(a,b)=>steadyRank(b)-steadyRank(a)||scoreOf(b)-scoreOf(a)}[sort];
   return arr.sort(cmp);
 }
 const siteBy = id => sites.find(s=>s.locId===id);
+
+/* ---------- regulars: day-by-day history ------------------------------------ */
+// eBird's recent feeds keep only the latest report per place, so each place is asked
+// which days people birded there, then what they saw on each of those days.
+// A place with too few visits to judge is marked {few} and its days are left unread until
+// it's opened.
+// HIST: locId -> {at, days: Map("2026-12-29" -> Set(species codes))}. A day is in the
+// map only if someone birded; a "?" after a code marks a report not yet reviewed.
+const dayKey = back => { const d = new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-back);
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const histWindow = () => Array.from({length:HIST_DAYS}, (_,i)=>dayKey(i));      // newest first
+const histFresh = id => { const h = HIST.get(id); return !!h && Date.now()-h.at < HIST_FRESH && !(h.few && histOpen.has(id)); };
+
+function loadHist(){
+  for(const [id,h] of Object.entries(jget(LS.hist, {})))
+    HIST.set(id, {at:h.at, few:h.few, days:new Map(Object.entries(h.days).map(([d,c])=>[d,new Set(c.split(" ").filter(Boolean))]))});
+}
+function saveHist(){
+  const first = dayKey(HIST_DAYS-1);
+  const rows = [...HIST].sort((a,b)=>b[1].at-a[1].at).map(([id,h])=>
+    [id, {at:h.at, few:h.few, days:Object.fromEntries([...h.days].filter(([d])=>d>=first).map(([d,c])=>[d,[...c].join(" ")]))}]);
+  for(let n = HIST_KEEP; n>=5; n = n>>1){             // storage full: keep fewer places
+    try{ localStorage.setItem(LS.hist, JSON.stringify(Object.fromEntries(rows.slice(0,n)))); return; }catch(e){}
+  }
+}
+// eBird refuses bursts, so history requests leave one at a time. A place the reader has
+// opened goes first; background checks are dropped once their search is replaced.
+let histQueue = [], histPump = null;
+const histOpen = new Set();
+function histTurn(id){
+  return new Promise(res=>{
+    histQueue.push({id, res});
+    histPump ??= (async()=>{
+      while(histQueue.length){
+        while(Date.now()<coolUntil) await sleep(coolUntil-Date.now()+50);
+        const i = Math.max(0, histQueue.findIndex(q=>histOpen.has(q.id)));
+        histQueue.splice(i,1)[0].res();
+        await sleep(histGap);
+      }
+      histPump = null;
+    })();
+  });
+}
+async function histApi(id, live, path, params){
+  if(live()) await histTurn(id);
+  if(!live()) throw Object.assign(new Error("no longer needed"), {dropped:true});
+  return api(path, params, true, false);
+}
+function openHist(id){
+  histOpen.add(id);
+  return ensureHist(id).then(()=>{ histOpen.delete(id); saveHist(); });
+}
+function ensureHist(id, wanted=()=>false){
+  if(histFresh(id)) return Promise.resolve();
+  const live = ()=>histOpen.has(id) || wanted();
+  // already under way, but perhaps for a search that has since been replaced
+  if(histBusy.has(id)) return histBusy.get(id).then(()=>
+    histFresh(id) || histFailed.has(id) || !live() ? undefined : ensureHist(id, wanted));
+  histFailed.delete(id);
+  histBusy.set(id, fetchHist(id, live)
+    .then(()=>histFailed.delete(id), e=>{ if(!e.dropped) histFailed.add(id); })
+    .finally(()=>{ histBusy.delete(id); paintRegulars(id); }));
+  return histBusy.get(id);
+}
+async function fetchHist(id, live){
+  const win = histWindow(), old = HIST.get(id);
+  const lists = await histApi(id, live, "/product/lists/"+id, {maxResults:200});
+  const visited = new Set(lists.map(l=>String(l.isoObsDate||"").slice(0,10)));
+  // the list can leave out a day that has reports; the search already knows some of those
+  const known = new Set(lastObs.filter(r=>r.locId===id).map(r=>String(r.obsDt).slice(0,10)));
+  // the list stops at 200 checklists; at busy places ask about every day before that
+  const oldest = lists.length>=200 ? [...visited].filter(Boolean).sort()[0] : "";
+  if(!histOpen.has(id) && win.filter(d=>visited.has(d) || known.has(d) || d<oldest).length < REG.visits){
+    HIST.set(id, {at:Date.now(), few:true, days:new Map()});
+    return;
+  }
+  const days = new Map(), ask = [];
+  win.forEach((d,i)=>{
+    if(i>=HIST_SETTLED && old?.days.has(d)) days.set(d, old.days.get(d));
+    else if(visited.has(d) || known.has(d) || d<oldest) ask.push(d);
+  });
+  let failed = null;
+  await pooled(ask, async d=>{
+    if(failed) return;                                 // one refusal is enough; retry later
+    try{
+      const [y,m,dd] = d.split("-").map(Number);
+      const rows = await histApi(id, ()=>live() && !failed, `/data/obs/${id}/historic/${y}/${m}/${dd}`, {includeProvisional:"true"});
+      if(rows.length || visited.has(d))
+        days.set(d, new Set(rows.map(r=>r.speciesCode + (r.obsValid===false ? "?" : ""))));
+    }catch(e){ failed ??= e; }
+  }, 4);
+  // keep the days that did arrive so a retry is short, but never judge from part of them;
+  // a complete older check still stands
+  if(!failed || !old?.at) HIST.set(id, {at:failed ? 0 : Date.now(), partial:!!failed, days});
+  if(failed) throw failed;
+}
+// null until the place has been checked
+function regularity(id, code){
+  const h = HIST.get(id);
+  if(!h || h.partial || h.few || !h.at) return null;
+  const strip = histWindow().map(d=>{
+    const c = h.days.get(d);
+    return !c ? "" : c.has(code) || (opts.unconfirmed && c.has(code+"?")) ? "s" : "v";
+  }).reverse();                                        // oldest first
+  const visits = strip.filter(Boolean).length, seen = strip.filter(x=>x==="s").length;
+  const span = seen ? strip.lastIndexOf("s") - strip.indexOf("s") : 0;
+  const few = visits < REG.visits;
+  // lower bound of the 95% Wilson interval: 18 of 21 days outranks 4 of 4
+  const z = 1.96, p = visits ? seen/visits : 0;
+  const rank = visits ? (p + z*z/(2*visits) - z*Math.sqrt(p*(1-p)/visits + z*z/(4*visits*visits)))/(1+z*z/visits) : 0;
+  return {strip, visits, seen, few, rank: few ? rank/100 : rank,   // too few visits: below every judged place
+    regular: !few && seen>=REG.seen && span>=REG.span && p>=REG.share};
+}
+const steadyRank = s => visible(s).reduce((m,r)=>Math.max(m, regularity(s.locId, r.code)?.rank ?? -1), -1);
+// the bird worth naming on a place's card
+function topRegular(s){
+  return visible(s).map(r=>({r, g:regularity(s.locId, r.code)})).filter(x=>x.g?.regular)
+    .sort((a,b)=>b.g.rank-a.g.rank);
+}
+function regLine(s, code){
+  const tag = `<span class="regtag">Regular</span>`;
+  if(code){
+    const g = regularity(s.locId, code);
+    return g?.regular ? `${tag}${g.seen} of ${g.visits} days` : "";
+  }
+  const top = topRegular(s);
+  if(!top.length) return "";
+  const {r,g} = top[0], one = visible(s).length===1;
+  return `${tag}${one ? "" : esc(r.name)+", "}${g.seen} of ${g.visits} days` +
+    (top.length>1 ? ` <span class="dim">+${top.length-1} more</span>` : "");
+}
+const regSlot = (s, code="") =>
+  `<div class="rg" data-rg="${esc(s.locId)}" data-code="${esc(code)}">${regLine(s, code)}</div>`;
+function historyHTML(s, r){
+  const g = regularity(s.locId, r.code);
+  if(!g) return "";
+  const text = `Seen ${g.seen} of ${g.visits} days birded`;
+  return `<div class="rg">${g.regular ? `<span class="regtag">Regular</span>` : ""}${text}${
+      g.few ? ` <span class="dim">· not enough visits to tell</span>` : ""}</div>
+    <div class="days" role="img" aria-label="${text} in the last ${HIST_DAYS} days">${
+      g.strip.map(c=>`<i class="${c}"></i>`).join("")}</div>`;
+}
+function historyKey(s){
+  const h = HIST.get(s.locId);
+  if(h && h.at && !h.few) return `<div class="key"><span>Last ${HIST_DAYS} days</span>
+    <span><b class="days"><i class="s"></i></b>Seen</span><span><b class="days"><i class="v"></i></b>Not seen</span>
+    <span><b class="days"><i></i></b>No visits</span></div>`;
+  return histFailed.has(s.locId) && !histBusy.has(s.locId)
+    ? `<div class="steady"><span>Couldn't load past days.</span><button data-act="histRetry">Try again</button></div>`
+    : `<div class="steady">Checking the last ${HIST_DAYS} days…</div>`;
+}
+function steadyHTML(shown){
+  const done = shown.filter(s=>HIST.get(s.locId)?.at).length;
+  if(!histRunning && done<shown.length && callsLastHour().length>=HIST_BUDGET)
+    return `<div class="steady">${done} of ${shown.length} places checked. Near eBird's hourly limit, so try more later.</div>`;
+  return `<div class="steady"><span>${done} of ${shown.length} places checked${histRunning ? "…" : ""}</span>${
+    !histRunning && done<shown.length ? `<button data-act="histMore">Check more</button>` : ""}</div>`;
+}
+// fill in one place without redrawing the list under the reader
+function paintRegulars(id){
+  const s = siteBy(id);
+  if(!s) return;
+  if(view==="place" && current===id){ renderPanel(); }
+  document.querySelectorAll("#body [data-rg]").forEach(el=>{
+    if(el.dataset.rg===id) el.innerHTML = regLine(s, el.dataset.code); });
+  const m = markers[id];
+  if(m && visible(s).length) m.setIcon(iconFor(s, m.mode));
+  const note = $("#body #steady");
+  if(note) note.innerHTML = steadyHTML(shownSites());
+}
+async function checkRegulars(){
+  const my = ++histSeq;
+  const todo = shownSites().sort((a,b)=>scoreOf(b)-scoreOf(a)).slice(0,histMax).filter(s=>!histFresh(s.locId));
+  histRunning = todo.length>0;
+  if(todo.length){
+    if(view==="list" && sort==="steady") renderPanel();
+    let refused = false;                               // eBird still refusing after retries
+    await pooled(todo, async s=>{
+      if(refused || my!==histSeq || callsLastHour().length>=HIST_BUDGET) return;
+      await ensureHist(s.locId, ()=>my===histSeq && callsLastHour().length<HIST_BUDGET);
+      if(histFailed.has(s.locId) && Date.now()<coolUntil+5000) refused = true;
+    }, 2);
+    if(my!==histSeq) return;
+    histRunning = false;
+    saveHist();
+  }
+  if(view==="list" && sort==="steady") renderPanel();  // re-rank once, at the end
+}
 
 /* ---------- panel rendering ------------------------------------------------- */
 function travel(s){
@@ -853,7 +1093,7 @@ function listHTML(){
       <button data-group="place" class="${group==="place"?"on":""}">Places</button>
       <button data-group="bird" class="${group==="bird"?"on":""}">Birds</button></div>
     <select class="mini" id="sortSel" aria-label="Sort">
-      ${[["score","Best"],["drive","Nearest"],["recent","Newest"],["spp","Most birds"]]
+      ${[["score","Best"],["drive","Nearest"],["recent","Newest"],["spp","Most birds"],["steady","Most reliable"]]
         .map(([v,l])=>`<option value="${v}"${sort===v?" selected":""}>${l}</option>`).join("")}
     </select></div>`;
   if(birds.length>1){
@@ -863,6 +1103,7 @@ function listHTML(){
           <span class="n">${esc(t.name)}</span><span class="ct">${t.n}</span></button>`).join("") +
       `</div>`;
   }
+  if(sort==="steady" && shown.length) h += `<div id="steady">${steadyHTML(shown)}</div>`;
   if(!shown.length) return h + `<div class="empty"><p>No places match these filters.</p></div>`;
   return h + (group==="place" ? shown.map(cardHTML).join("") : byBirdHTML(shown));
 }
@@ -875,6 +1116,7 @@ function cardHTML(s){
       <div class="nm">${esc(s.title)}</div>
       ${s.sub ? `<div class="sub">${esc(s.sub)}</div>` : ""}
       <div class="meta">${travel(s)}<span class="sep"></span>${lastSeen(s.last)}</div>
+      ${regSlot(s)}
       <div class="spp">${esc(vis.map(r=>r.name).join(", "))}</div>
     </div></div>`;
 }
@@ -892,6 +1134,7 @@ function byBirdHTML(shown){
       g.rows.map(({s,r})=>`<div class="gr" data-loc="${esc(s.locId)}">
         <div class="nm">${esc(s.title)}</div>
         <div class="meta">${travel(s)}<span class="sep"></span>${esc(whenText(r.dt, r.hasTime))}</div>
+        ${regSlot(s, code)}
       </div>`).join("");
   }).join("");
 }
@@ -912,10 +1155,11 @@ function placeHTML(s){
     </div>
     ${when}
     <div class="sect">Birds seen here</div>
+    ${historyKey(s)}
     ${s.list.map(r=>`<div class="sp" style="--c:${colorFor(r.code)}">${face(r.code)}
       <div class="main"><div class="nm">${esc(r.name)}${r.count ? ` <span class="dim">×${esc(r.count)}</span>` : ""}
         ${r.unc ? `<span class="tag">unreviewed</span>` : ""}</div>
-        <div class="w">${esc(whenText(r.dt, r.hasTime))}</div></div></div>`).join("")}`;
+        <div class="w">${esc(whenText(r.dt, r.hasTime))}</div>${historyHTML(s, r)}</div></div>`).join("")}`;
 }
 function routeHTML(){
   const s = siteBy(routeState.locId);
@@ -1036,11 +1280,12 @@ function fitPad(){
 function iconFor(s, mode){
   const vis = visible(s), lead = vis[0], c = colorFor(lead.code), src = photoOf(lead.code);
   const plus = vis.length>1 ? `<i class="plus">+${vis.length-1}</i>` : "";
+  const reg = topRegular(s).length ? `<b class="regdot">${I("check",9)}</b>` : "";
   const inner = mode==="photo" && src
     ? `<img class="mi" src="${esc(src)}" alt="">${plus}`
     : `<span class="d${vis.length>1 ? " multi" : ""}"></span>`;
   return L.divIcon({className:"pin" + (s.locId===current ? " sel" : ""), iconSize:[0,0],
-                    html:`<span class="mk" style="--c:${c}">${inner}</span>`});
+                    html:`<span class="mk" style="--c:${c}">${inner}${reg}</span>`});
 }
 function refreshIcons(force){
   const b = map.getBounds().pad(.1), placed = [], R2 = PHOTO_SPACING**2;
@@ -1110,6 +1355,8 @@ function openPlace(id){
   toggleOpts(false);
   renderPanel(); $("#scroll").scrollTop = 0;
   if(isMobile() && sheetState==="peek") setSheet("half");
+  openHist(id);
+  if(histBusy.has(id)) renderPanel();
   const m = markers[id];
   if(m){
     const pt = map.latLngToContainerPoint(m.getLatLng()), sz = map.getSize(), pad = fitPad();
@@ -1266,7 +1513,7 @@ $("#opts").addEventListener("change", e=>{
   if(k){
     opts[k] = e.target.checked; jset(LS.opts, opts);
     if(k==="hotspots") scheduleSearch(0);
-    else if(k==="unconfirmed") { if(lastObs.length) rebuild(false); }
+    else if(k==="unconfirmed") { if(lastObs.length){ rebuild(false); checkRegulars(); } }
     else if(k==="photos") refreshIcons(true);
     else if(k==="drive" && opts.drive && sites.length && store.home)
       addDriveTimes(sites, store.home).then(ok=>{ if(ok) renderPanel(); });
@@ -1277,7 +1524,7 @@ $("#opts").addEventListener("change", e=>{
 $("#opts").addEventListener("click", e=>{
   const u = e.target.closest("[data-unit]"), n = e.target.closest("[data-min]");
   if(u){ store.units = u.dataset.unit; renderOpts(); renderSegs(); renderPanel(); }
-  if(n){ opts.minSpp = +n.dataset.min; jset(LS.opts, opts); renderOpts(); renderPanel(); drawMap(); }
+  if(n){ opts.minSpp = +n.dataset.min; jset(LS.opts, opts); renderOpts(); renderPanel(); drawMap(); checkRegulars(); }
 });
 
 $("#scroll").addEventListener("click", e=>{
@@ -1287,6 +1534,8 @@ $("#scroll").addEventListener("click", e=>{
     if(act==="list") goList();
     else if(act==="place"){ clearRoute(); view = "place"; renderPanel(); }
     else if(act==="route") openRoute();
+    else if(act==="histMore"){ histMax += HIST_BATCH; checkRegulars(); }
+    else if(act==="histRetry"){ openHist(current); renderPanel(); }
     else if(act==="geo") useMyLocation();
     else if(act==="pick") pickOnMap();
     else if(act==="days30"){ prefs.back = 30; jset(LS.back, 30); renderSegs(); scheduleSearch(0); }
@@ -1296,7 +1545,7 @@ $("#scroll").addEventListener("click", e=>{
     return;
   }
   const f = e.target.closest("[data-focus]");
-  if(f){ const c = f.dataset.focus || null; focus = c===focus ? null : c; renderPanel(); drawMap(); return; }
+  if(f){ const c = f.dataset.focus || null; focus = c===focus ? null : c; renderPanel(); drawMap(); checkRegulars(); return; }
   const g = e.target.closest("[data-group]");
   if(g){ group = g.dataset.group; renderPanel(); return; }
   const loc = e.target.closest("[data-loc]");
@@ -1324,7 +1573,7 @@ document.addEventListener("keydown", e=>{
   $("#brand").innerHTML = I("bird",20) + "birdfinder";
   $("#searchIcon").innerHTML = I("search",18);
   $("#optBtn").innerHTML = $("#optBtnM").innerHTML = I("sliders",18);
-  initMap(); loadImgCache();
+  initMap(); loadImgCache(); loadHist();
   renderHeader(); renderSegs(); renderChips(); setSheet("half");
   renderPanel();
   try{ await loadTaxonomy(); }catch(e){ banner("Couldn't load the bird list. Check your connection and reload."); }
